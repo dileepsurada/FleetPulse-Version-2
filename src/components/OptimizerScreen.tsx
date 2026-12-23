@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
 import { TIME_WINDOWS } from '../data/networkData';
+import { fleetApi } from '../lib/api';
 import { formatINR } from '../lib/currency';
 import { evaluateCustomWindowAllocation } from '../lib/optimizer';
 import { BusRoute, ComparisonResult, ForecastOutput, ScenarioConfig, TimeWindowId } from '../types/transit';
@@ -21,6 +22,14 @@ export const OptimizerScreen: React.FC<OptimizerScreenProps> = ({
   const [selectedWindow, setSelectedWindow] = useState<TimeWindowId>('morning');
   const [busCounts, setBusCounts] = useState<Record<string, number>>({});
   const [mode, setMode] = useState<'optimized' | 'manual' | 'baseline'>('optimized');
+  const [backendEval, setBackendEval] = useState<{
+    rows: ComparisonResult['optimized']['allocations'];
+    totalBuses: number;
+    totalUnmet: number;
+    avgWaitMin: number;
+    totalCost: number;
+  } | null>(null);
+  const [isEvaluating, setIsEvaluating] = useState(false);
 
   const optCounts = useMemo(() => {
     const out: Record<string, number> = {};
@@ -43,9 +52,37 @@ export const OptimizerScreen: React.FC<OptimizerScreenProps> = ({
   }, [routes, comparison.baseline.allocations, selectedWindow]);
 
   useEffect(() => {
-    if (mode === 'optimized') setBusCounts(optCounts);
-    else if (mode === 'baseline') setBusCounts(baseCounts);
+    if (mode === 'optimized') {
+      setBusCounts(optCounts);
+      setBackendEval(null);
+    } else if (mode === 'baseline') {
+      setBusCounts(baseCounts);
+      setBackendEval(null);
+    }
   }, [selectedWindow, optCounts, baseCounts, mode]);
+
+  useEffect(() => {
+    if (mode !== 'manual') return;
+    let cancelled = false;
+    setIsEvaluating(true);
+    const timer = window.setTimeout(() => {
+      fleetApi
+        .evaluateCustomAllocation(scenario, selectedWindow, busCounts, forecast.selectedModel)
+        .then((res) => {
+          if (!cancelled) setBackendEval(res);
+        })
+        .catch(() => {
+          if (!cancelled) setBackendEval(null);
+        })
+        .finally(() => {
+          if (!cancelled) setIsEvaluating(false);
+        });
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [mode, busCounts, scenario, selectedWindow, forecast.selectedModel]);
 
   const adjustBus = (routeId: string, delta: number) => {
     setMode('manual');
@@ -58,12 +95,36 @@ export const OptimizerScreen: React.FC<OptimizerScreenProps> = ({
     });
   };
 
-  const evalResult = useMemo(
+  const localFallbackEval = useMemo(
     () => evaluateCustomWindowAllocation(forecast.futureForecasts, scenario, selectedWindow, busCounts, routes),
     [forecast.futureForecasts, scenario, selectedWindow, busCounts, routes]
   );
 
-  const reserveLeft = Math.max(0, scenario.fleetSize - evalResult.totalBuses);
+  const summaryEval = useMemo(() => {
+    if (mode === 'manual') {
+      return backendEval ?? localFallbackEval;
+    }
+    const sourceRows = (mode === 'optimized' ? comparison.optimized.allocations : comparison.baseline.allocations).filter(
+      (a) => a.timeWindow === selectedWindow
+    );
+    const totalBuses = sourceRows.reduce((s, r) => s + r.buses, 0);
+    const totalUnmet = sourceRows.reduce((s, r) => s + r.unmetPassengers, 0);
+    const totalDemand = sourceRows.filter((r) => !r.isDisabled).reduce((s, r) => s + r.effectiveDemand, 0);
+    const weightedWait = sourceRows
+      .filter((r) => !r.isDisabled)
+      .reduce((s, r) => s + r.avgWaitMin * r.effectiveDemand, 0);
+    const totalCost = sourceRows.reduce((s, r) => s + r.operatingCost, 0);
+    return {
+      rows: sourceRows,
+      totalBuses,
+      totalUnmet,
+      avgWaitMin: totalDemand > 0 ? Number((weightedWait / totalDemand).toFixed(1)) : 0,
+      totalCost,
+    };
+  }, [mode, backendEval, localFallbackEval, comparison, selectedWindow]);
+
+  const reserveLeft = Math.max(0, scenario.fleetSize - summaryEval.totalBuses);
+  const solverStatus = comparison.solverStatus ?? comparison.optimized.solverStatus ?? 'OPTIMAL';
   const activeRecs = useMemo(
     () => comparison.recommendations.filter((r) => r.timeWindow === selectedWindow || r.type === 'disruption'),
     [comparison.recommendations, selectedWindow]
@@ -75,7 +136,7 @@ export const OptimizerScreen: React.FC<OptimizerScreenProps> = ({
         <div className="space-y-1">
           <h2 className="font-display text-2xl font-bold text-[#0B1E3D]">Fleet optimizer</h2>
           <p className="text-sm text-slate-600">
-            Adjust bus counts directly or apply the suggested schedule. Wait times and loads update live.
+            Adjust bus counts directly or apply the OR-Tools CP-SAT schedule. Wait times and loads update live.
           </p>
         </div>
 
@@ -102,10 +163,14 @@ export const OptimizerScreen: React.FC<OptimizerScreenProps> = ({
         <div className="px-6 py-4 flex flex-wrap items-center justify-between gap-4 border-b border-[#EDF1F7]">
           <div>
             <div className="text-xs font-medium text-slate-500">
-              {mode === 'manual' ? 'Custom allocation' : mode === 'optimized' ? 'Suggested allocation' : 'Current fixed allocation'}
+              {mode === 'manual'
+                ? `Custom allocation${isEvaluating ? ' (recalculating…)' : ''}`
+                : mode === 'optimized'
+                  ? `Suggested allocation · ${solverStatus}`
+                  : 'Current fixed allocation'}
             </div>
             <div className="font-mono tabular-nums text-lg font-bold text-[#0B1E3D] mt-0.5">
-              {evalResult.totalBuses} / {scenario.fleetSize} buses deployed{' '}
+              {summaryEval.totalBuses} / {scenario.fleetSize} buses deployed{' '}
               <span className="text-xs font-sans font-normal text-slate-500">({reserveLeft} spare)</span>
             </div>
           </div>
@@ -138,17 +203,17 @@ export const OptimizerScreen: React.FC<OptimizerScreenProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[#EDF1F7]">
           <div className="px-6 py-4">
             <div className="text-xs text-slate-500">Average waiting time</div>
-            <div className="font-mono tabular-nums text-lg font-bold text-[#0B1E3D] mt-0.5">{evalResult.avgWaitMin} min</div>
+            <div className="font-mono tabular-nums text-lg font-bold text-[#0B1E3D] mt-0.5">{summaryEval.avgWaitMin} min</div>
           </div>
           <div className="px-6 py-4">
             <div className="text-xs text-slate-500">Unable to board</div>
-            <div className={`font-mono tabular-nums text-lg font-bold mt-0.5 ${evalResult.totalUnmet > 0 ? 'text-[#B91C1C]' : 'text-[#15803D]'}`}>
-              {evalResult.totalUnmet} passengers
+            <div className={`font-mono tabular-nums text-lg font-bold mt-0.5 ${summaryEval.totalUnmet > 0 ? 'text-[#B91C1C]' : 'text-[#15803D]'}`}>
+              {summaryEval.totalUnmet} passengers
             </div>
           </div>
           <div className="px-6 py-4">
             <div className="text-xs text-slate-500">Estimated cost</div>
-            <div className="font-mono tabular-nums text-lg font-bold text-[#0B1E3D] mt-0.5">{formatINR(evalResult.totalCost)}</div>
+            <div className="font-mono tabular-nums text-lg font-bold text-[#0B1E3D] mt-0.5">{formatINR(summaryEval.totalCost)}</div>
           </div>
         </div>
       </section>
@@ -169,12 +234,13 @@ export const OptimizerScreen: React.FC<OptimizerScreenProps> = ({
             </thead>
             <tbody className="divide-y divide-[#EDF1F7]">
               {routes.map((r) => {
-                const sim = evalResult.rows.find((row) => row.routeId === r.id);
+                const sim = summaryEval.rows.find((row) => row.routeId === r.id);
                 if (!sim) return null;
                 const isCrowd = !sim.isDisabled && sim.loadFactorPct >= 95;
                 const isBusy = !sim.isDisabled && sim.loadFactorPct >= 80 && sim.loadFactorPct < 95;
                 const barColor = isCrowd ? 'bg-[#DC2626]' : isBusy ? 'bg-[#D97706]' : 'bg-[#16A34A]';
                 const textColor = isCrowd ? 'text-[#B91C1C]' : isBusy ? 'text-[#B45309]' : 'text-[#15803D]';
+                const assignedIds = sim.assignedBusIds ?? [];
                 return (
                   <tr key={r.id} className="fp-row-hover">
                     <td className="py-3 px-6 whitespace-nowrap">
@@ -182,7 +248,14 @@ export const OptimizerScreen: React.FC<OptimizerScreenProps> = ({
                         <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: r.color }} />
                         <div>
                           <div className="font-semibold text-[#0B1E3D]">{r.code} · {r.name}</div>
-                          <div className="text-[11px] text-slate-500">Min {r.minBuses} · Suggested {optCounts[r.id] ?? 0}</div>
+                          <div className="text-[11px] text-slate-500">
+                            Min {r.minBuses} · Suggested {optCounts[r.id] ?? 0}
+                            {mode === 'optimized' && assignedIds.length > 0 && (
+                              <span className="ml-2 font-mono text-slate-400">
+                                [{assignedIds.join(', ')}]
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </td>
@@ -245,10 +318,20 @@ export const OptimizerScreen: React.FC<OptimizerScreenProps> = ({
         </div>
       </section>
 
-      {/* Plain-English Reasons */}
+      {/* Plain-English Reasons & Solver Constraint Notes */}
       <section className="fp-anim-up fp-delay-3 space-y-3">
-        <h3 className="font-display text-base font-bold text-[#0B1E3D]">Notes on suggested changes</h3>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="font-display text-base font-bold text-[#0B1E3D]">Notes on suggested changes</h3>
+          <span className="text-xs font-mono text-slate-500">
+            {comparison.solverEngine ?? 'Google OR-Tools CP-SAT'} · {solverStatus}
+          </span>
+        </div>
         <div className="fp-card divide-y divide-[#EDF1F7]">
+          {comparison.optimized.constraintNotes.length > 0 && (
+            <div className="px-5 py-3 bg-[#FAFCFF] text-xs text-slate-600">
+              {comparison.optimized.constraintNotes.join(' · ')}
+            </div>
+          )}
           {activeRecs.length === 0 ? (
             <p className="p-5 text-xs text-slate-500">All routes are balanced for this time period.</p>
           ) : (

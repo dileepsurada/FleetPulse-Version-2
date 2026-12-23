@@ -22,10 +22,9 @@ import {
   estimateRouteDistanceKm,
   getRoutesForStop,
 } from '../data/networkData';
+import { useGoogleMapsApiKey } from '../lib/mapsConfig';
 import { BusRoute, BusStop, ScreenId } from '../types/transit';
 
-const GOOGLE_MAPS_API_KEY =
-  (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_GOOGLE_MAPS_API_KEY ?? '';
 const VIZAG_CENTER: google.maps.LatLngLiteral = { lat: 17.735, lng: 83.29 };
 
 const ROUTE_COLORS = [
@@ -80,6 +79,7 @@ export const ManageNetworkScreen: React.FC<ManageNetworkScreenProps> = ({
   onResetDefaults,
   onNavigate,
 }) => {
+  const { apiKey: googleMapsApiKey } = useGoogleMapsApiKey();
   const [activeTab, setActiveTab] = useState<EditorTab>('routes');
   const [searchStop, setSearchStop] = useState('');
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -989,14 +989,14 @@ export const ManageNetworkScreen: React.FC<ManageNetworkScreenProps> = ({
                 </div>
               </div>
 
-              {GOOGLE_MAPS_API_KEY && (
+              {googleMapsApiKey && (
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-medium text-slate-500">
                     Click anywhere on the map to place this stop:
                   </div>
                   <div className="h-[200px] w-full rounded-lg overflow-hidden border border-[#CBD5E1]">
                     <APIProvider
-                      apiKey={GOOGLE_MAPS_API_KEY}
+                      apiKey={googleMapsApiKey}
                       libraries={['marker']}
                       language="en"
                       region="IN"

@@ -12,13 +12,15 @@ import {
 import { RotateCcw } from 'lucide-react';
 import { DEFAULT_ROUTE_MULTIPLIERS, DEFAULT_SCENARIO } from '../data/networkData';
 import { formatINR } from '../lib/currency';
-import { BusRoute, ComparisonResult, ScenarioConfig, ScreenId } from '../types/transit';
+import { BusRoute, ComparisonResult, FleetBus, ScenarioConfig, ScreenId } from '../types/transit';
 
 interface SimulatorScreenProps {
   routes: BusRoute[];
+  buses?: FleetBus[];
   scenario: ScenarioConfig;
   onUpdateScenario: (next: ScenarioConfig) => void;
   comparison: ComparisonResult;
+  pulseguardAlertCount?: number;
   savedScenarios: ScenarioConfig[];
   onSaveScenario: (cfg: ScenarioConfig) => void;
   onDeleteScenario: (name: string) => void;
@@ -36,6 +38,8 @@ const PRESETS: Array<{ label: string; desc: string; patch: Partial<ScenarioConfi
       routeDemandMultipliers: { ...DEFAULT_ROUTE_MULTIPLIERS },
       peakSurgeMode: true,
       disabledRouteIds: [],
+      breakdownBusIds: [],
+      travelTimeIncreasePct: 0,
       busCapacity: 55,
       targetDayType: 'weekday',
     },
@@ -50,6 +54,8 @@ const PRESETS: Array<{ label: string; desc: string; patch: Partial<ScenarioConfi
       routeDemandMultipliers: { ...DEFAULT_ROUTE_MULTIPLIERS },
       peakSurgeMode: false,
       disabledRouteIds: [],
+      breakdownBusIds: [],
+      travelTimeIncreasePct: 0,
       busCapacity: 55,
       targetDayType: 'weekday',
     },
@@ -64,6 +70,8 @@ const PRESETS: Array<{ label: string; desc: string; patch: Partial<ScenarioConfi
       routeDemandMultipliers: { ...DEFAULT_ROUTE_MULTIPLIERS },
       peakSurgeMode: false,
       disabledRouteIds: ['R1'],
+      breakdownBusIds: [],
+      travelTimeIncreasePct: 0,
       busCapacity: 55,
       targetDayType: 'weekday',
     },
@@ -72,17 +80,31 @@ const PRESETS: Array<{ label: string; desc: string; patch: Partial<ScenarioConfi
 
 export const SimulatorScreen: React.FC<SimulatorScreenProps> = ({
   routes,
+  buses = [],
   scenario,
   onUpdateScenario,
   comparison,
+  pulseguardAlertCount = 0,
   onNavigate,
 }) => {
+  const breakdownBusIds = scenario.breakdownBusIds ?? [];
+  const demandIncreasePct = Math.max(0, Math.round((scenario.demandMultiplier - 1) * 100));
+  const travelTimeIncreasePct = Math.max(0, Math.round(scenario.travelTimeIncreasePct ?? 0));
+
   const toggleRoute = (routeId: string) => {
     const exists = scenario.disabledRouteIds.includes(routeId);
     const next = exists
       ? scenario.disabledRouteIds.filter((id) => id !== routeId)
       : [...scenario.disabledRouteIds, routeId];
     onUpdateScenario({ ...scenario, name: 'Custom Scenario', disabledRouteIds: next });
+  };
+
+  const toggleBreakdownBus = (busId: string) => {
+    const exists = breakdownBusIds.includes(busId);
+    const next = exists
+      ? breakdownBusIds.filter((id) => id !== busId)
+      : [...breakdownBusIds, busId];
+    onUpdateScenario({ ...scenario, name: 'Custom Scenario', breakdownBusIds: next });
   };
 
   const setRouteDemand = (routeId: string, val: number) => {
@@ -103,6 +125,12 @@ export const SimulatorScreen: React.FC<SimulatorScreenProps> = ({
 
   const waitImproved = comparison.optimized.avgWaitMin <= comparison.baseline.avgWaitMin;
   const unmetImproved = comparison.optimized.totalUnmet <= comparison.baseline.totalUnmet;
+  const solverStatus = comparison.solverStatus ?? comparison.optimized.solverStatus ?? 'OPTIMAL';
+  const solverTone = solverStatus.includes('INFEASIBLE')
+    ? 'text-[#B91C1C]'
+    : solverStatus === 'OPTIMAL'
+      ? 'text-[#15803D]'
+      : 'text-[#B45309]';
 
   return (
     <div className="space-y-6">
@@ -110,14 +138,20 @@ export const SimulatorScreen: React.FC<SimulatorScreenProps> = ({
         <div className="space-y-1 max-w-xl">
           <h2 className="font-display text-2xl font-bold text-[#0B1E3D]">What-if simulator</h2>
           <p className="text-sm text-slate-600">
-            Adjust fleet size, capacity, route demand, or closures to preview the recalculated Visakhapatnam plan.
+            Adjust fleet size, capacity, demand surges, breakdowns, travel times, or closures to test the OR-Tools plan.
           </p>
         </div>
 
         <div className="flex gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => onUpdateScenario(DEFAULT_SCENARIO)}
+            onClick={() =>
+              onUpdateScenario({
+                ...DEFAULT_SCENARIO,
+                breakdownBusIds: [],
+                travelTimeIncreasePct: 0,
+              })
+            }
             className="fp-btn inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0B1E3D] bg-white border border-[#CBD5E1] rounded-lg hover:bg-[#F8FAFC]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -196,6 +230,58 @@ export const SimulatorScreen: React.FC<SimulatorScreenProps> = ({
                 className="w-full accent-[#0B1E3D]"
               />
             </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-xs">
+                  <label htmlFor="demand-surge-s" className="font-semibold text-[#0B1E3D]">Global demand increase</label>
+                  <span className={`font-mono tabular-nums font-bold ${demandIncreasePct > 0 ? 'text-[#B91C1C]' : 'text-[#0B1E3D]'}`}>
+                    +{demandIncreasePct}%
+                  </span>
+                </div>
+                <input
+                  id="demand-surge-s"
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={demandIncreasePct}
+                  onChange={(e) =>
+                    onUpdateScenario({
+                      ...scenario,
+                      name: 'Custom',
+                      demandMultiplier: Number((1 + Number(e.target.value) / 100).toFixed(2)),
+                    })
+                  }
+                  className="w-full accent-[#DC2626]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-xs">
+                  <label htmlFor="travel-time-s" className="font-semibold text-[#0B1E3D]">Travel-time increase</label>
+                  <span className={`font-mono tabular-nums font-bold ${travelTimeIncreasePct > 0 ? 'text-[#B45309]' : 'text-[#0B1E3D]'}`}>
+                    +{travelTimeIncreasePct}%
+                  </span>
+                </div>
+                <input
+                  id="travel-time-s"
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={travelTimeIncreasePct}
+                  onChange={(e) =>
+                    onUpdateScenario({
+                      ...scenario,
+                      name: 'Custom',
+                      travelTimeIncreasePct: Number(e.target.value),
+                    })
+                  }
+                  className="w-full accent-[#D97706]"
+                />
+              </div>
+            </div>
           </div>
 
           <div className="pt-5 border-t border-[#EDF1F7] space-y-3">
@@ -251,13 +337,43 @@ export const SimulatorScreen: React.FC<SimulatorScreenProps> = ({
               })}
             </div>
           </div>
+
+          {buses.length > 0 && (
+            <div className="pt-5 border-t border-[#EDF1F7] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[#0B1E3D]">Simulate bus breakdowns</h3>
+                <span className="text-xs font-mono text-slate-500">
+                  {breakdownBusIds.length} offline
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {buses.map((b) => {
+                  const offline = breakdownBusIds.includes(b.id);
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => toggleBreakdownBus(b.id)}
+                      className={`px-2.5 py-1 text-[11px] font-mono font-semibold rounded-md border transition-colors ${
+                        offline
+                          ? 'bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]'
+                          : 'bg-white border-[#E2E8F0] text-slate-600 hover:bg-[#F8FAFC] hover:text-[#0B1E3D]'
+                      }`}
+                    >
+                      {b.id}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Live Result Card */}
         <section className="xl:col-span-5 fp-card p-6 space-y-4">
           <div>
             <h3 className="font-display text-base font-bold text-[#0B1E3D]">Live result</h3>
-            <p className="text-xs text-slate-500 mt-0.5">Comparing current plan against recommended allocation</p>
+            <p className="text-xs text-slate-500 mt-0.5">Comparing current plan against OR-Tools recommended allocation</p>
           </div>
 
           <div className="h-[230px] w-full">
@@ -275,6 +391,16 @@ export const SimulatorScreen: React.FC<SimulatorScreenProps> = ({
           </div>
 
           <div className="divide-y divide-[#EDF1F7] text-xs pt-2">
+            <div className="py-2.5 flex justify-between">
+              <span className="text-slate-600">Solver status</span>
+              <span className={`font-mono tabular-nums font-semibold ${solverTone}`}>{solverStatus}</span>
+            </div>
+            <div className="py-2.5 flex justify-between">
+              <span className="text-slate-600">PulseGuard alerts</span>
+              <span className={`font-mono tabular-nums font-semibold ${pulseguardAlertCount > 0 ? 'text-[#B45309]' : 'text-[#15803D]'}`}>
+                {pulseguardAlertCount}
+              </span>
+            </div>
             <div className="py-2.5 flex justify-between">
               <span className="text-slate-600">Total passengers</span>
               <span className="font-mono tabular-nums font-semibold text-[#0B1E3D]">

@@ -11,10 +11,9 @@ import {
 } from '@vis.gl/react-google-maps';
 import { Maximize2, Pause, Play, Route as RouteIcon } from 'lucide-react';
 import { getRoutesForStop, TIME_WINDOWS } from '../data/networkData';
+import { useGoogleMapsApiKey } from '../lib/mapsConfig';
 import { BusRoute, BusStop, ComparisonResult, RouteWindowAllocation, ScenarioConfig, TimeWindowId } from '../types/transit';
 
-const GOOGLE_MAPS_API_KEY =
-  (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_GOOGLE_MAPS_API_KEY ?? '';
 const VIZAG_CENTER: google.maps.LatLngLiteral = { lat: 17.755, lng: 83.27 };
 
 interface NetworkScreenProps {
@@ -425,6 +424,7 @@ export const NetworkScreen: React.FC<NetworkScreenProps> = ({
   onToggleRouteDisabled,
   focusedRouteId,
 }) => {
+  const { apiKey: googleMapsApiKey, loading: mapsKeyLoading } = useGoogleMapsApiKey();
   const [selectedWindow, setSelectedWindow] = useState<TimeWindowId>('morning');
   const [selectedRouteId, setSelectedRouteId] = useState<string>(
     focusedRouteId && routes.some((r) => r.id === focusedRouteId)
@@ -607,7 +607,11 @@ export const NetworkScreen: React.FC<NetworkScreenProps> = ({
           </div>
 
           <div className="relative w-full h-[520px] bg-[#E6ECF5]">
-            {!GOOGLE_MAPS_API_KEY ? (
+            {mapsKeyLoading ? (
+              <div className="flex h-full w-full items-center justify-center p-6 text-center">
+                <p className="text-xs font-medium text-slate-600">Loading live map…</p>
+              </div>
+            ) : !googleMapsApiKey ? (
               <div className="flex h-full w-full items-center justify-center p-6 text-center">
                 <div className="max-w-sm space-y-1.5">
                   <p className="text-sm font-semibold text-[#0B1E3D]">Google Maps key missing</p>
@@ -618,7 +622,7 @@ export const NetworkScreen: React.FC<NetworkScreenProps> = ({
               </div>
             ) : (
               <APIProvider
-                apiKey={GOOGLE_MAPS_API_KEY}
+                apiKey={googleMapsApiKey}
                 libraries={['marker']}
                 language="en"
                 region="IN"
@@ -776,7 +780,7 @@ export const NetworkScreen: React.FC<NetworkScreenProps> = ({
               </div>
 
               <div className="space-y-2">
-                {GOOGLE_MAPS_API_KEY && !snappedGeom && (
+                {googleMapsApiKey && !snappedGeom && (
                   <button
                     type="button"
                     disabled={snapStatus.loading}

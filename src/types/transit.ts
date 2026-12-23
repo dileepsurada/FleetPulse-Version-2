@@ -26,6 +26,7 @@ export interface BusStop {
   lat: number;
   lng: number;
   zone: string;
+  stopType?: string;
   isHub?: boolean;
 }
 
@@ -40,10 +41,23 @@ export interface BusRoute {
   travelDurationMin: number; // one-way
   roundTripDurationMin: number; // complete cycle including layover
   minBuses: number;
+  maxBuses?: number;
   baselineBuses: number;
   importance: 'High' | 'Medium' | 'Standard';
   repositioningMin: number; // avg deadhead time to reposition a bus onto this route
   description: string;
+}
+
+export interface FleetBus {
+  id: string;
+  registrationNo: string;
+  capacity: number;
+  status: string;
+  depotStopId?: string | null;
+  currentRouteId?: string | null;
+  currentStopId?: string | null;
+  fuelType: string;
+  isAvailable: boolean;
 }
 
 export interface DemandRecord {
@@ -54,7 +68,7 @@ export interface DemandRecord {
   passengerCount: number;
   dayOfWeek: number; // 0 = Sun, 6 = Sat
   isWeekend: boolean;
-  split: 'train' | 'test';
+  split: 'train' | 'val' | 'test';
   source: 'synthetic' | 'csv';
 }
 
@@ -73,12 +87,27 @@ export interface ModelMetrics {
   label: string;
   mae: number;
   rmse: number;
+  r2?: number;
   mape: number;
+  valMae?: number;
+  valRmse?: number;
+  valR2?: number;
   testSamples: number;
+  valSamples?: number;
   trainSamples: number;
 }
 
+export interface ForecastSplits {
+  trainPeriod: string;
+  valPeriod: string;
+  testPeriod: string;
+  trainSamples: number;
+  valSamples: number;
+  testSamples: number;
+}
+
 export interface ForecastOutput {
+  runId?: string;
   selectedModel: ForecastModelType;
   bestModel: ForecastModelType;
   metricsByModel: Record<ForecastModelType, ModelMetrics>;
@@ -86,6 +115,8 @@ export interface ForecastOutput {
   futureForecasts: Record<string, Record<TimeWindowId, number>>; // routeId -> window -> predicted passengers
   targetDateLabel: string;
   targetIsWeekend: boolean;
+  splits?: ForecastSplits;
+  selectionCriterion?: string;
 }
 
 export interface ScenarioConfig {
@@ -97,6 +128,8 @@ export interface ScenarioConfig {
   peakSurgeMode: boolean; // amplifies morning & evening windows
   targetDayType: 'weekday' | 'weekend';
   disabledRouteIds: string[];
+  breakdownBusIds?: string[];
+  travelTimeIncreasePct?: number;
   costPerKm: number;
   maxRepositionPenalty: number; // weight 0..2
 }
@@ -109,6 +142,7 @@ export interface RouteWindowAllocation {
   spilloverAdded: number;
   isDisabled: boolean;
   buses: number;
+  assignedBusIds?: string[];
   trips: number;
   headwayMin: number | null;
   totalCapacity: number;
@@ -122,6 +156,8 @@ export interface RouteWindowAllocation {
   repositionedIn: number;
   repositionedMin: number;
   riskLevel: 'Nominal' | 'Elevated' | 'Overcrowded' | 'Disabled';
+  solverStatus?: string;
+  decisionReason?: string;
 }
 
 export interface AllocationSummary {
@@ -141,6 +177,19 @@ export interface AllocationSummary {
   overcrowdedSlots: number;
   constraintsValid: boolean;
   constraintNotes: string[];
+  solverStatus?: string;
+}
+
+export interface BusMovement {
+  timeWindow: TimeWindowId;
+  busId: string;
+  fromRouteId: string;
+  toRouteId: string;
+  travelTimeMin: number;
+  distanceKm: number;
+  travelTimeSource: string;
+  feasible: boolean;
+  reason: string;
 }
 
 export interface Recommendation {
@@ -156,14 +205,95 @@ export interface Recommendation {
 }
 
 export interface ComparisonResult {
+  runId?: string;
+  solverEngine?: string;
+  solverStatus?: string;
+  availableBuses?: number;
   baseline: AllocationSummary;
   optimized: AllocationSummary;
+  busMovements?: BusMovement[];
   recommendations: Recommendation[];
   waitTimeDeltaPct: number; // negative = reduction (improvement)
   unmetDeltaPct: number;
   costDeltaPct: number;
   fleetUtilDeltaPts: number;
   capacityUtilDeltaPts: number;
+}
+
+export interface PulseGuardAlertItem {
+  id: string;
+  severity: 'critical' | 'warning' | 'info';
+  routeId: string | null;
+  donorRouteId: string | null;
+  recommendedBusId: string | null;
+  timeWindow: TimeWindowId;
+  predictedDemand: number;
+  currentCapacity: number;
+  capacityShortage: number;
+  travelTimeMin: number | null;
+  arrivesBeforePeak: boolean;
+  feasible: boolean;
+  title: string;
+  message: string;
+  recommendation: string;
+  reasons: string[];
+  expectedImprovement: string;
+  actionLabel: string;
+  targetScreen: ScreenId;
+  targetRouteId?: string | null;
+}
+
+export interface PulseGuardResponse {
+  runId: string;
+  totalAlerts: number;
+  criticalCount: number;
+  feasibleRecommendations: number;
+  alerts: PulseGuardAlertItem[];
+}
+
+export interface DatasetSourceItem {
+  id: number;
+  key: string;
+  name: string;
+  category: string;
+  sourceName: string;
+  sourceUrl: string | null;
+  license: string;
+  isRealData: boolean;
+  isDownloaded: boolean;
+  isActive: boolean;
+  cityScope: string;
+  recordCount: number;
+  routeCount: number;
+  dateRangeStart: string | null;
+  dateRangeEnd: string | null;
+  columns: string[];
+  hasPassengerDemand: boolean;
+  limitations: string;
+  verificationStatus: string;
+}
+
+export interface DatasetSummaryResponse {
+  databaseBackend: string;
+  totalDemandRecords: number;
+  totalRoutes: number;
+  totalStops: number;
+  totalBuses: number;
+  mlTransparency: {
+    modelUsed: string;
+    trainPeriod: string;
+    valPeriod: string;
+    testPeriod: string;
+    trainSamples: number;
+    valSamples: number;
+    testSamples: number;
+    mae: number;
+    rmse: number;
+    r2: number;
+    mape: number;
+    selectionCriterion: string;
+  };
+  sources: DatasetSourceItem[];
 }
 
 export interface CsvImportReport {
@@ -174,5 +304,6 @@ export interface CsvImportReport {
   uniqueRoutes: string[];
   dateRange: string;
   warnings: string[];
+  classification?: string;
   error?: string;
 }

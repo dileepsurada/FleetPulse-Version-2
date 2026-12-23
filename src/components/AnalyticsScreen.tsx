@@ -22,9 +22,12 @@ interface AnalyticsScreenProps {
 
 export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
   scenario,
+  forecast,
   comparison,
 }) => {
   const { baseline, optimized } = comparison;
+  const activeMetrics = forecast.metricsByModel[forecast.selectedModel];
+  const solverStatus = comparison.solverStatus ?? optimized.solverStatus ?? 'OPTIMAL';
 
   const waitData = useMemo(() => {
     return TIME_WINDOWS.map((tw) => {
@@ -140,6 +143,44 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
           <div className="mt-1.5 font-mono tabular-nums text-[26px] font-bold text-[#0B1E3D] leading-tight">{formatINR(optimized.totalOperatingCost)}</div>
           <div className="text-xs text-slate-500 mt-1.5">
             Was {formatINR(baseline.totalOperatingCost)} ({comparison.costDeltaPct > 0 ? '+' : ''}{comparison.costDeltaPct}%)
+          </div>
+        </div>
+      </section>
+
+      {/* Measured Forecast Accuracy & Solver Summary */}
+      <section className="fp-card fp-anim-up fp-delay-2 px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs">
+        <div className="space-y-0.5">
+          <div className="text-[11px] font-medium text-slate-500">Active forecast model</div>
+          <div className="font-semibold text-[#0B1E3D]">{activeMetrics?.label ?? forecast.selectedModel}</div>
+        </div>
+        <div className="flex flex-wrap items-center gap-6 font-mono tabular-nums">
+          <div>
+            <div className="text-[11px] font-sans text-slate-500">Test MAE</div>
+            <div className="font-bold text-[#0B1E3D]">{activeMetrics ? activeMetrics.mae.toFixed(2) : '—'}</div>
+          </div>
+          <div>
+            <div className="text-[11px] font-sans text-slate-500">Test RMSE</div>
+            <div className="font-bold text-[#0B1E3D]">{activeMetrics ? activeMetrics.rmse.toFixed(2) : '—'}</div>
+          </div>
+          <div>
+            <div className="text-[11px] font-sans text-slate-500">Test R²</div>
+            <div className="font-bold text-[#0B1E3D]">
+              {activeMetrics?.r2 !== undefined ? activeMetrics.r2.toFixed(4) : '—'}
+            </div>
+          </div>
+          <div>
+            <div className="text-[11px] font-sans text-slate-500">Solver status</div>
+            <div
+              className={`font-bold ${
+                solverStatus.includes('INFEASIBLE')
+                  ? 'text-[#B91C1C]'
+                  : solverStatus === 'OPTIMAL'
+                    ? 'text-[#15803D]'
+                    : 'text-[#B45309]'
+              }`}
+            >
+              {solverStatus}
+            </div>
           </div>
         </div>
       </section>

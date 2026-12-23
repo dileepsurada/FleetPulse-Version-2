@@ -1,0 +1,12 @@
+[
+  "backend/tests/test_backend.py::test_csv_import_handles_missing_and_bad_rows",
+  "backend/tests/test_backend.py::test_dashboard_and_performance_compare",
+  "backend/tests/test_backend.py::test_datasets_summary_transparency",
+  "backend/tests/test_backend.py::test_emergency_simulation_changes_results_without_mutating_history",
+  "backend/tests/test_backend.py::test_forecast_models_and_metrics",
+  "backend/tests/test_backend.py::test_forecast_predict_endpoint",
+  "backend/tests/test_backend.py::test_health_and_seeding",
+  "backend/tests/test_backend.py::test_infeasible_fleet_shortage_reported_honestly",
+  "backend/tests/test_backend.py::test_optimization_constraints_no_duplicate_buses",
+  "backend/tests/test_backend.py::test_travel_time_feasibility_blocks_unreachable_transfers"
+]
