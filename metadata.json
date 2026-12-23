@@ -1,0 +1,8 @@
+{
+  "name": "Remix FleetPulse",
+  "description": "FLEETPULSE is an AI-powered public transportation demand forecasting and dynamic fleet optimization system.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

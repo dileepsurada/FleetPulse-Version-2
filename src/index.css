@@ -1,0 +1,322 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Public Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #f3f6fa;
+    color: #0b1e3d;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Elevated card surface & smooth hover physics */
+.fp-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px rgba(11, 30, 61, 0.04), 0 1px 4px rgba(11, 30, 61, 0.03);
+}
+
+.fp-card-hover {
+  transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fp-card-hover:hover {
+  border-color: #bfd4ee;
+  box-shadow: 0 10px 24px rgba(11, 30, 61, 0.08), 0 2px 6px rgba(0, 102, 204, 0.05);
+  transform: translateY(-2px);
+}
+
+.fp-card-hover:hover .fp-icon-pop {
+  transform: scale(1.08) rotate(-3deg);
+}
+
+.fp-icon-pop {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Tactile button motion */
+.fp-btn {
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 180ms ease;
+}
+
+.fp-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(11, 30, 61, 0.1);
+}
+
+.fp-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+}
+
+/* Bus map markers */
+.fp-bus-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 17px;
+  border-radius: 4px;
+  border: 1.5px solid #ffffff;
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  box-shadow: 0 2px 6px rgba(11, 30, 61, 0.35);
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms ease;
+}
+
+.fp-bus-marker:hover {
+  box-shadow: 0 4px 10px rgba(0, 102, 204, 0.45);
+}
+
+/* FleetPulse Motion Keyframes */
+@keyframes fpSlideFromLeft {
+  0% {
+    opacity: 0;
+    transform: translate3d(-32px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes fpFadeUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes fpScaleIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes fpToastIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(24px, 12px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes fpHeroSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  55% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes fpFloatGentle {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -4px, 0);
+  }
+}
+
+@keyframes fpAlertPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(220, 38, 38, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0);
+  }
+}
+
+@keyframes fpWarnPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.42);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(217, 119, 6, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(217, 119, 6, 0);
+  }
+}
+
+@keyframes fpBarGrow {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+/* Animation Utility Classes */
+.fp-anim-left {
+  opacity: 0;
+  animation: fpSlideFromLeft 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fp-anim-up {
+  opacity: 0;
+  animation: fpFadeUp 500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fp-anim-scale {
+  animation: fpScaleIn 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: top right;
+}
+
+.fp-anim-toast {
+  animation: fpToastIn 300ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fp-logo-float {
+  animation: fpFloatGentle 5s ease-in-out 700ms infinite;
+}
+
+.fp-bell-pulse-critical {
+  animation: fpAlertPulse 2s ease-out infinite;
+}
+
+.fp-bell-pulse-warning {
+  animation: fpWarnPulse 2.4s ease-out infinite;
+}
+
+.fp-bar-grow {
+  transform-origin: left center;
+  animation: fpBarGrow 650ms cubic-bezier(0.22, 1, 0.36, 1) 180ms backwards;
+}
+
+/* Animated left-to-right transit sweep along the bottom edge of the hero card */
+.fp-hero-sweep {
+  position: relative;
+  overflow: hidden;
+}
+
+.fp-hero-sweep::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent 0%, #0066cc 45%, #38bdf8 65%, transparent 100%);
+  animation: fpHeroSweep 3.8s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+  pointer-events: none;
+}
+
+/* Gentle live indicator dot pulse */
+@keyframes fpDotPing {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(1.25);
+  }
+}
+
+.fp-dot-live {
+  animation: fpDotPing 2s ease-in-out infinite;
+}
+
+/* Stagger delays */
+.fp-delay-1 { animation-delay: 80ms; }
+.fp-delay-2 { animation-delay: 160ms; }
+.fp-delay-3 { animation-delay: 240ms; }
+.fp-delay-4 { animation-delay: 320ms; }
+.fp-delay-5 { animation-delay: 400ms; }
+.fp-delay-6 { animation-delay: 480ms; }
+
+/* Row micro-interaction */
+.fp-row-hover {
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.fp-row-hover:hover {
+  background-color: #f3f8ff;
+}
+
+/* Gentle range input polish */
+input[type="range"] {
+  accent-color: #0066cc;
+}
+
+/* Accessibility: honor user reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .fp-anim-left,
+  .fp-anim-up,
+  .fp-anim-scale,
+  .fp-anim-toast,
+  .fp-logo-float,
+  .fp-bell-pulse-critical,
+  .fp-bell-pulse-warning,
+  .fp-bar-grow,
+  .fp-dot-live,
+  .fp-hero-sweep::after {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .fp-card-hover,
+  .fp-btn,
+  .fp-icon-pop {
+    transition: none !important;
+  }
+}
+
+@media print {
+  aside, header {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+    max-width: none !important;
+  }
+  .fp-card {
+    box-shadow: none !important;
+  }
+  .fp-hero-sweep::after {
+    display: none !important;
+  }
+}
